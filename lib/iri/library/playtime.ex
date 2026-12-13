@@ -23,10 +23,11 @@ defmodule Iri.Library.Playtime do
   Steam account (the one they play on), never another user's, even when the
   game itself lives in a library shared with them.
 
-  `total_minutes/2` is the single place that combines the viewer's store
-  hours with their manual offset, clamped at zero. Every read path in the
-  web layer must compute its total through it so a below-zero total can
-  never reach a label, a sort, or an export.
+  `total_minutes/3` is the single place that combines the viewer's store
+  hours with their manual offset and the minutes imported from external
+  trackers, clamped at zero. Every read path in the web layer must compute
+  its total through it so a below-zero total can never reach a label, a
+  sort, or an export.
   """
 
   import Ecto.Query
@@ -107,17 +108,20 @@ defmodule Iri.Library.Playtime do
 
   `items` are the viewer's own visible library items for the game (already
   filtered through `personal_account?/2` and the usual hidden/removed/enabled
-  filters); `offset_minutes` is their manual offset (0 when unset). Store
-  hours sum across stores, the offset is added on top, and the result is
+  filters); `offset_minutes` is their manual offset (0 when unset);
+  `external_minutes` is playtime imported from external trackers, such as
+  the playtime bridge (0 when unset). Store hours sum across stores, the
+  offset and the imported minutes are added on top, and the result is
   clamped at zero — a below-zero sum can never be returned.
   """
-  @spec total_minutes([map()], integer()) :: non_neg_integer()
-  def total_minutes(items, offset_minutes) when is_list(items) and is_integer(offset_minutes) do
+  @spec total_minutes([map()], integer(), integer()) :: non_neg_integer()
+  def total_minutes(items, offset_minutes, external_minutes)
+      when is_list(items) and is_integer(offset_minutes) and is_integer(external_minutes) do
     store_minutes =
       items
       |> Enum.map(&(&1.playtime_minutes || 0))
       |> Enum.sum()
 
-    max(0, store_minutes + offset_minutes)
+    max(0, store_minutes + offset_minutes + external_minutes)
   end
 end

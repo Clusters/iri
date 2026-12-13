@@ -920,9 +920,10 @@ defmodule Iri.Library do
   end
 
   # The subqueries select the raw sums of the viewer's personal store hours;
-  # the clamped total (sum + manual offset, floored at 0) is computed here,
-  # where the base query's user_state join is in scope. A game with an offset
-  # but no personal items still ranks by its offset, matching the display.
+  # the clamped total (sum + manual offset + imported minutes, floored at 0)
+  # is computed here, where the base query's user_state join is in scope. A
+  # game with an offset or imported minutes but no personal items still ranks
+  # by them, matching the display.
   defp apply_sort(query, "playtime", "desc") do
     from [
            source: source,
@@ -934,10 +935,11 @@ defmodule Iri.Library do
          order_by: [
            desc:
              fragment(
-               "COALESCE(MAX(0, COALESCE(?, ?, 0) + COALESCE(?, 0)), 0)",
+               "COALESCE(MAX(0, COALESCE(?, ?, 0) + COALESCE(?, 0) + COALESCE(?, 0)), 0)",
                game_playtime.minutes,
                source_playtime.minutes,
-               user_state.playtime_offset_minutes
+               user_state.playtime_offset_minutes,
+               user_state.external_minutes
              ),
            asc: fragment("COALESCE(?, ?)", game.normalized_title, source.normalized_source_title),
            asc: source.id
@@ -955,10 +957,11 @@ defmodule Iri.Library do
          order_by: [
            asc:
              fragment(
-               "COALESCE(MAX(0, COALESCE(?, ?, 0) + COALESCE(?, 0)), 0)",
+               "COALESCE(MAX(0, COALESCE(?, ?, 0) + COALESCE(?, 0) + COALESCE(?, 0)), 0)",
                game_playtime.minutes,
                source_playtime.minutes,
-               user_state.playtime_offset_minutes
+               user_state.playtime_offset_minutes,
+               user_state.external_minutes
              ),
            asc: fragment("COALESCE(?, ?)", game.normalized_title, source.normalized_source_title),
            asc: source.id

@@ -79,13 +79,14 @@ defmodule IriWeb.StatusManagerLive.Presentation do
   def release_year(_game), do: "Unknown year"
 
   # The viewer's total playtime for a game: the sum of all store hours across
-  # all of their stores plus their manual offset, clamped at zero. The items
-  # are preloaded already filtered to the viewer's personal accounts.
+  # all of their stores plus their manual offset and imported minutes, clamped
+  # at zero. The items are preloaded already filtered to the viewer's personal
+  # accounts.
   def playtime_label(%{sources: sources} = game) when is_list(sources) do
     minutes =
       sources
       |> Enum.flat_map(& &1.library_items)
-      |> Playtime.total_minutes(offset_minutes(game))
+      |> Playtime.total_minutes(offset_minutes(game), external_minutes(game))
 
     if minutes > 0, do: "#{Float.round(minutes / 60, 1)}h", else: "0h"
   end
@@ -94,6 +95,9 @@ defmodule IriWeb.StatusManagerLive.Presentation do
 
   defp offset_minutes(%{user_states: [state | _]}), do: state.playtime_offset_minutes || 0
   defp offset_minutes(_game), do: 0
+
+  defp external_minutes(%{user_states: [state | _]}), do: state.external_minutes || 0
+  defp external_minutes(_game), do: 0
 
   def status_label("backlog"), do: "Want to play"
   def status_label("playing"), do: "Playing"

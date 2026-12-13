@@ -24,7 +24,7 @@ defmodule Iri.CollectionsTest do
   alias Iri.Collections
   alias Iri.Collections.CollectionGame
   alias Iri.Integrations.ProviderAccount
-  alias Iri.Library.{Game, GameSource, LibraryItem, Personalization}
+  alias Iri.Library.{Game, GameSource, LibraryItem, Personalization, UserGameState}
 
   test "collections are private, case-insensitively named, and scoped to their owner" do
     owner = viewer_user_fixture()
@@ -285,6 +285,26 @@ defmodule Iri.CollectionsTest do
 
     assert {:ok, _collection} = Collections.regenerate_share_link(owner_scope, collection.id)
     assert {:error, :not_found} = Collections.get_shared_collection(viewer_scope, new_token)
+  end
+
+  test "the static export total includes the owner's imported minutes" do
+    owner = viewer_user_fixture()
+    scope = Scope.for_user(owner)
+    account = provider_account_fixture(owner)
+    game = game_fixture(account, "Exported game")
+
+    item = Repo.get_by!(LibraryItem, provider_account_id: account.id)
+    item |> Ecto.Changeset.change(playtime_minutes: 600) |> Repo.update!()
+
+    {:ok, collection} = Collections.create_collection(scope, %{name: "Export picks"})
+    assert {:ok, 1} = Collections.add_games(scope, collection.id, [game.id])
+
+    # The bridge imported 5h for this game on top of the owner's 10h.
+    %UserGameState{user_id: owner.id, game_id: game.id, external_minutes: 300}
+    |> Repo.insert!()
+
+    assert {:ok, %{entries: [entry]}} = Collections.export_static_collection(scope, collection.id)
+    assert entry.playtime_minutes == 900
   end
 
   test "collection-entry comments are owner-scoped, trimmed, optional, and limited" do

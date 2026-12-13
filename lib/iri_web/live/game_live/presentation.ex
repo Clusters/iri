@@ -266,20 +266,27 @@ defmodule IriWeb.GameLive.Presentation do
   end
 
   # Match library sorting: the viewer's total is the sum of the hours on all
-  # of their eligible accounts plus their manual offset, clamped at zero —
-  # never another user's hours, never below zero.
+  # of their eligible accounts plus their manual offset and imported minutes,
+  # clamped at zero — never another user's hours, never below zero.
   def personal_playtime_label(game, current_user) do
     minutes = personal_playtime_minutes(game, current_user)
 
     if minutes > 0, do: format_hour_duration(minutes / 60)
   end
 
-  @doc "The viewer's total playtime for this game (store hours + manual offset, clamped at zero)."
+  @doc """
+  The viewer's total playtime for this game (store hours + manual offset +
+  imported minutes, clamped at zero).
+  """
   def personal_playtime_minutes(game, current_user) do
-    Playtime.total_minutes(personal_items(game, current_user), viewer_offset_minutes(game))
+    Playtime.total_minutes(
+      personal_items(game, current_user),
+      viewer_offset_minutes(game),
+      viewer_external_minutes(game)
+    )
   end
 
-  @doc "The viewer's own store hours for this game, without the manual offset."
+  @doc "The viewer's own store hours for this game, without the manual offset or imported minutes."
   def store_hours_minutes(game, current_user) do
     personal_items(game, current_user)
     |> Enum.map(&(&1.playtime_minutes || 0))
@@ -288,15 +295,18 @@ defmodule IriWeb.GameLive.Presentation do
 
   # The helper line shown while the viewer has own store hours: where the
   # total comes from (e.g. "77.5h total · 65h libraries · 12.5h extra").
+  # The extra term covers everything the stores do not report — the manual
+  # offset plus the minutes imported from external trackers — so the
+  # breakdown always sums to the total.
   def playtime_total_label(game, current_user) do
     store_hours = store_hours_minutes(game, current_user)
 
     if store_hours > 0 do
       total = personal_playtime_minutes(game, current_user)
-      offset = viewer_offset_minutes(game)
+      extra = viewer_offset_minutes(game) + viewer_external_minutes(game)
 
       "#{format_hours(total / 60)}h total · #{format_hours(store_hours / 60)}h libraries" <>
-        if offset > 0, do: " · #{format_hours(offset / 60)}h extra", else: ""
+        if extra > 0, do: " · #{format_hours(extra / 60)}h extra", else: ""
     end
   end
 
@@ -314,6 +324,12 @@ defmodule IriWeb.GameLive.Presentation do
   end
 
   defp viewer_offset_minutes(_game), do: 0
+
+  defp viewer_external_minutes(%{user_states: [state | _]}) do
+    state.external_minutes || 0
+  end
+
+  defp viewer_external_minutes(_game), do: 0
 
   # The Playtime field always edits the viewer's manual offset — like rating
   # and notes it is available on every accessible game, not gated on item

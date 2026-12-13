@@ -74,26 +74,38 @@ defmodule Iri.Library.PlaytimeTest do
       item(nil)
     ]
 
-    assert Playtime.total_minutes(items, 0) == 3960
+    assert Playtime.total_minutes(items, 0, 0) == 3960
   end
 
   test "total_minutes adds the manual offset on top of the store hours" do
     items = [item(2400), item(1500)]
 
-    assert Playtime.total_minutes(items, 750) == 4650
+    assert Playtime.total_minutes(items, 750, 0) == 4650
   end
 
-  test "total_minutes returns the offset alone when the game has no items" do
-    assert Playtime.total_minutes([], 900) == 900
-    assert Playtime.total_minutes([], 0) == 0
+  test "total_minutes adds the imported minutes on top of the store hours and the offset" do
+    items = [item(2400), item(1500)]
+
+    assert Playtime.total_minutes(items, 0, 300) == 4200
+    assert Playtime.total_minutes(items, 750, 300) == 4950
+  end
+
+  test "total_minutes returns the offset or imported minutes alone when the game has no items" do
+    assert Playtime.total_minutes([], 900, 0) == 900
+    assert Playtime.total_minutes([], 0, 450) == 450
+    assert Playtime.total_minutes([], 0, 0) == 0
   end
 
   test "total_minutes never returns a value below zero" do
     # A negative offset can only exist via the open negative decision, a
     # future write bug, or a corrupted row — the clamp is the catch.
-    assert Playtime.total_minutes([item(120)], -600) == 0
-    assert Playtime.total_minutes([], -600) == 0
-    assert Playtime.total_minutes([item(300), item(200)], -350) == 150
+    assert Playtime.total_minutes([item(120)], -600, 0) == 0
+    assert Playtime.total_minutes([], -600, 0) == 0
+    assert Playtime.total_minutes([item(300), item(200)], -350, 0) == 150
+    # Imported minutes have no negative case, but a corrupted negative offset
+    # must not pull a below-zero sum back up through them.
+    assert Playtime.total_minutes([], -600, 300) == 0
+    assert Playtime.total_minutes([item(300), item(200)], -350, 100) == 250
   end
 
   defp item(minutes) do

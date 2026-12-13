@@ -469,7 +469,12 @@ defmodule Iri.Collections do
           |> Map.put(:game, game)
           |> Map.put(
             :playtime_minutes,
-            personal_playtime(game, user, Map.get(entry, :playtime_offset_minutes))
+            personal_playtime(
+              game,
+              user,
+              Map.get(entry, :playtime_offset_minutes),
+              Map.get(entry, :external_minutes)
+            )
           )
           |> Map.put(:media_mode, static_media_mode(game, user))
         end)
@@ -767,7 +772,8 @@ defmodule Iri.Collections do
         game.release_year,
         game.rating,
         rating.rating,
-        rating.playtime_offset_minutes
+        rating.playtime_offset_minutes,
+        rating.external_minutes
       ],
       select: %{
         id: entry.id,
@@ -781,6 +787,7 @@ defmodule Iri.Collections do
         igdb_rating: game.rating,
         personal_rating: rating.rating,
         playtime_offset_minutes: rating.playtime_offset_minutes,
+        external_minutes: rating.external_minutes,
         cover_id: min(cover.id)
       }
     )
@@ -843,10 +850,10 @@ defmodule Iri.Collections do
   end
 
   # The collection owner's total playtime for a game: the sum of their store
-  # hours across stores plus their manual offset, clamped at zero. The offset
-  # comes from the owner's `user_game_states` row, selected by the entries
-  # query.
-  defp personal_playtime(game, user, offset_minutes) do
+  # hours across stores plus their manual offset and imported minutes, clamped
+  # at zero. Both come from the owner's `user_game_states` row, selected by
+  # the entries query.
+  defp personal_playtime(game, user, offset_minutes, external_minutes) do
     game.sources
     |> Enum.flat_map(& &1.library_items)
     |> Enum.filter(fn item ->
@@ -854,7 +861,7 @@ defmodule Iri.Collections do
         item.provider_account.enabled and
         Playtime.personal_account?(item.provider_account, user)
     end)
-    |> Playtime.total_minutes(offset_minutes || 0)
+    |> Playtime.total_minutes(offset_minutes || 0, external_minutes || 0)
   end
 
   defp static_media_mode(game, user) do

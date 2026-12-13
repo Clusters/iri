@@ -209,17 +209,18 @@ defmodule Iri.Library.StatusManager do
   end
 
   # The subquery selects the raw sum of the viewer's personal store hours;
-  # the clamped total (sum + manual offset, floored at 0) is computed in the
-  # ORDER BY fragment below, which can also reference the viewer's state row
-  # from the base query's user_state join.
+  # the clamped total (sum + manual offset + imported minutes, floored at 0)
+  # is computed in the ORDER BY fragment below, which can also reference the
+  # viewer's state row from the base query's user_state join.
   defp apply_sort(query, "playtime", "desc") do
     from [game: game, playtime: playtime, user_state: user_state] in query,
       order_by: [
         desc:
           fragment(
-            "COALESCE(MAX(0, COALESCE(?, 0) + COALESCE(?, 0)), 0)",
+            "COALESCE(MAX(0, COALESCE(?, 0) + COALESCE(?, 0) + COALESCE(?, 0)), 0)",
             playtime.minutes,
-            user_state.playtime_offset_minutes
+            user_state.playtime_offset_minutes,
+            user_state.external_minutes
           ),
         asc: game.normalized_title,
         asc: game.id
@@ -231,9 +232,10 @@ defmodule Iri.Library.StatusManager do
       order_by: [
         asc:
           fragment(
-            "COALESCE(MAX(0, COALESCE(?, 0) + COALESCE(?, 0)), 0)",
+            "COALESCE(MAX(0, COALESCE(?, 0) + COALESCE(?, 0) + COALESCE(?, 0)), 0)",
             playtime.minutes,
-            user_state.playtime_offset_minutes
+            user_state.playtime_offset_minutes,
+            user_state.external_minutes
           ),
         asc: game.normalized_title,
         asc: game.id

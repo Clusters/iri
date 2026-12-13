@@ -192,6 +192,24 @@ defmodule IriWeb.GameLivePlaytimeTest do
     assert has_element?(view, "#playtime-feedback", "Playtime saved.")
   end
 
+  test "imported minutes join the total and the extra term of the breakdown", %{conn: conn} do
+    user = viewer_user_fixture()
+    steam = account_fixture(user, :steam, "steam-external")
+    game = game_fixture(steam, 600)
+
+    # The bridge imported 5h of playtime for this game; the manual offset
+    # stays empty.
+    %UserGameState{user_id: user.id, game_id: game.id, external_minutes: 300}
+    |> Repo.insert!()
+
+    {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/games/#{game.slug}")
+
+    # 600 store + 300 imported = 15h total. The extra term covers everything
+    # the stores do not report, so the breakdown sums to the total.
+    assert has_element?(view, "#playtime-total", "15h total · 10h libraries · 5h extra")
+    assert offset_minutes(user, game) == 0
+  end
+
   test "a corrupted negative offset can never render a total below zero", %{conn: conn} do
     user = viewer_user_fixture()
     account = account_fixture(user, :steam, "steam-clamp")

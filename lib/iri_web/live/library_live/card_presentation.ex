@@ -33,13 +33,13 @@ defmodule IriWeb.LibraryLive.CardPresentation do
   # Playtime is the viewer's own only: filter the card's items down to the
   # accounts that count as theirs, so a shared game never shows another user's
   # hours. The total sums the hours across all of those stores and adds the
-  # viewer's manual offset on top, clamped at zero.
+  # viewer's manual offset and imported minutes on top, clamped at zero.
   def playtime_label(source, current_user) do
     minutes =
       source
       |> card_items()
       |> Enum.filter(&Playtime.personal_account?(&1.provider_account, current_user))
-      |> Playtime.total_minutes(viewer_offset_minutes(source))
+      |> Playtime.total_minutes(viewer_offset_minutes(source), viewer_external_minutes(source))
 
     if minutes > 0 do
       "#{Float.round(minutes / 60, 1)}h"
@@ -52,6 +52,13 @@ defmodule IriWeb.LibraryLive.CardPresentation do
     do: state.playtime_offset_minutes || 0
 
   defp viewer_offset_minutes(_source), do: 0
+
+  # The viewer's imported minutes for the card's game; a bare (unmatched)
+  # source has no canonical game, hence no imported minutes.
+  defp viewer_external_minutes(%{game: %{user_states: [state | _]}}),
+    do: state.external_minutes || 0
+
+  defp viewer_external_minutes(_source), do: 0
 
   def display_title(%{game: %{title: title}}), do: title
   def display_title(source), do: source.source_title

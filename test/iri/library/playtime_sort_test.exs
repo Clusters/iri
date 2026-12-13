@@ -19,7 +19,7 @@ defmodule Iri.Library.PlaytimeSortTest do
   @moduledoc """
   Sort/display parity for the playtime ordering: the SQL sort key must equal
   the clamped total the read paths show — store hours summed across stores,
-  plus the per-user manual offset, floored at zero.
+  plus the per-user manual offset and the imported minutes, floored at zero.
   """
 
   use Iri.DataCase
@@ -83,6 +83,42 @@ defmodule Iri.Library.PlaytimeSortTest do
              Library.list_source_games(scope, %{"sort" => "playtime", "direction" => "asc"})
 
     assert [b2.game_id, a2.game_id] == [game_b.id, shared_game.id]
+  end
+
+  test "imported minutes rank with the displayed total, with or without items" do
+    user = viewer_user_fixture()
+    scope = Scope.for_user(user)
+
+    # A game the viewer owns no items in ranks purely by its imported
+    # minutes — the viewer reaches it through a shared 0-minute item.
+    external_game = game_fixture("alpha external")
+    owner = viewer_user_fixture()
+    owner_account = account_fixture(owner, :custom, "external-shared", :inherit)
+    owner_source = source_fixture(external_game, :custom, "external-shared-igdb")
+    make_item(owner_account, owner_source, 0)
+    set_external_minutes(user, external_game, 3000)
+
+    # A game with fewer store hours but imported minutes that push its total
+    # above the pure-external game: 2400 + 900 beats 3000.
+    mixed_game = game_fixture("beta mixed")
+    item_fixture(user, mixed_game, :steam, "external-steam-b", 2400)
+    set_external_minutes(user, mixed_game, 900)
+
+    assert {:ok, %{entries: [mixed, external]}} =
+             Library.list_source_games(scope, %{"sort" => "playtime", "direction" => "desc"})
+
+    assert [mixed.game_id, external.game_id] == [mixed_game.id, external_game.id]
+
+    assert {:ok, %{entries: [external2, mixed2]}} =
+             Library.list_source_games(scope, %{"sort" => "playtime", "direction" => "asc"})
+
+    assert [external2.game_id, mixed2.game_id] == [external_game.id, mixed_game.id]
+
+    # The status manager's sort key includes the imported minutes too.
+    assert {:ok, %{entries: status_entries}} =
+             StatusManager.list_games(scope, %{"sort" => "playtime", "direction" => "desc"})
+
+    assert Enum.map(status_entries, & &1.id) == [mixed_game.id, external_game.id]
   end
 
   test "a corrupted negative offset clamps the sort key at zero" do
@@ -213,6 +249,12 @@ defmodule Iri.Library.PlaytimeSortTest do
     library_asc_ids = Enum.map(library_asc, & &1.game_id)
     assert library_asc_ids == [game_b.id, game_a.id]
     assert Enum.map(status_asc, & &1.id) == library_asc_ids
+  end
+
+  defp set_external_minutes(user, game, minutes) do
+    %UserGameState{user_id: user.id, game_id: game.id}
+    |> UserGameState.changeset(%{external_minutes: minutes})
+    |> Repo.insert!()
   end
 
   defp game_fixture(title) do

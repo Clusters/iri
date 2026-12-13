@@ -144,6 +144,19 @@ if config_env() != :test and is_binary(openxbl_api_key) and String.trim(openxbl_
   config :iri, :openxbl_api_key, String.trim(openxbl_api_key)
 end
 
+# The playtime bridge ingest endpoint: bearer token plus target user. Both
+# fail closed at request time when unset (401 / 503), so the endpoint stays
+# off until an operator configures it. The test environment keeps them
+# unset unless a test sets them explicitly.
+bridge_ingest_token = non_empty_env.("BRIDGE_INGEST_TOKEN")
+bridge_ingest_user_id = non_empty_env.("BRIDGE_INGEST_USER_ID")
+
+if config_env() != :test do
+  config :iri,
+    bridge_ingest_token: bridge_ingest_token,
+    bridge_ingest_user_id: bridge_ingest_user_id
+end
+
 if config_env() == :prod do
   positive_integer = fn variable, default ->
     case System.get_env(variable) do

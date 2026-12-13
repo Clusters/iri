@@ -38,12 +38,27 @@ defmodule IriWeb.Router do
     plug :accepts, ["html"]
   end
 
+  # Service-to-service API: JSON only, no browser session. Callers
+  # authenticate inside their controller (bearer token), so this pipeline
+  # carries no session, CSRF, or scope plumbing.
+  pipeline :api do
+    plug :accepts, ["json"]
+  end
+
   # A public, dependency-light route for Docker and reverse-proxy health
   # checks. It must not require a user session because probes do not have one.
   scope "/", IriWeb do
     pipe_through :health
 
     get "/health", HealthController, :show
+  end
+
+  # The playtime bridge restates absolute external minutes with a bearer
+  # token; see IriWeb.BridgePlaytimeController.
+  scope "/api/v1/bridge", IriWeb do
+    pipe_through :api
+
+    put "/playtime", BridgePlaytimeController, :update
   end
 
   scope "/", IriWeb do

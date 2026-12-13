@@ -31,6 +31,7 @@ defmodule Iri.Library.UserGameState do
     field :notes, :string
     field :rating, :float
     field :playtime_offset_minutes, :integer, default: 0
+    field :external_minutes, :integer, default: 0
     belongs_to :user, User
     belongs_to :game, Game
     timestamps(type: :utc_datetime)
@@ -38,7 +39,7 @@ defmodule Iri.Library.UserGameState do
 
   def changeset(state, attrs) do
     state
-    |> cast(attrs, [:state, :notes, :rating, :playtime_offset_minutes])
+    |> cast(attrs, [:state, :notes, :rating, :playtime_offset_minutes, :external_minutes])
     |> validate_inclusion(:state, ["backlog", "playing", "completed", "dropped"])
     |> validate_length(:notes, max: 10_000)
     |> validate_inclusion(:rating, @ratings)
@@ -49,11 +50,18 @@ defmodule Iri.Library.UserGameState do
       greater_than_or_equal_to: 0,
       less_than_or_equal_to: 6_000_000
     )
+    # Imported minutes (the playtime bridge) have no negative case; the app
+    # bound and the DB check constraint agree on 0...6 000 000.
+    |> validate_number(:external_minutes,
+      greater_than_or_equal_to: 0,
+      less_than_or_equal_to: 6_000_000
+    )
     |> unique_constraint(:game_id, name: :user_game_states_user_id_game_id_index)
     |> check_constraint(:rating, name: :user_game_states_rating_check)
     |> check_constraint(:playtime_offset_minutes,
       name: :user_game_states_playtime_offset_minutes_check
     )
+    |> check_constraint(:external_minutes, name: :user_game_states_external_minutes_check)
   end
 
   def note_changeset(state, attrs) do

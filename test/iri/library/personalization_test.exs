@@ -124,6 +124,36 @@ defmodule Iri.Library.PersonalizationTest do
              Repo.get_by(UserGameState, user_id: user.id, game_id: game.id)
   end
 
+  test "an external-minutes row is kept when the last personal field is cleared" do
+    user = viewer_user_fixture()
+    game = accessible_game_fixture(user)
+    scope = Scope.for_user(user)
+
+    # The bridge (or any non-UI writer) put imported minutes on the row.
+    Repo.insert!(%UserGameState{user_id: user.id, game_id: game.id, external_minutes: 500})
+
+    assert {:ok, _} = Personalization.set_note(scope, game.id, "Worth replaying.")
+    assert {:ok, _} = Personalization.set_note(scope, game.id, nil)
+
+    # Clearing the note would prune an empty row — but imported minutes are
+    # not personalization, so the row (and the bridge's data) survives.
+    assert %UserGameState{external_minutes: 500, notes: nil} =
+             Repo.get_by(UserGameState, user_id: user.id, game_id: game.id)
+  end
+
+  test "batch-clearing completion state does not delete rows holding external minutes" do
+    user = viewer_user_fixture()
+    game = accessible_game_fixture(user)
+    scope = Scope.for_user(user)
+
+    Repo.insert!(%UserGameState{user_id: user.id, game_id: game.id, external_minutes: 500})
+
+    assert {:ok, 1} = Personalization.batch_set_completion_state(scope, [game.id], nil)
+
+    assert %UserGameState{external_minutes: 500, state: nil} =
+             Repo.get_by(UserGameState, user_id: user.id, game_id: game.id)
+  end
+
   test "playtime offset is bounded in the app layer" do
     user = viewer_user_fixture()
     game = accessible_game_fixture(user)

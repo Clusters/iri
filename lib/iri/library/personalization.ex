@@ -199,7 +199,7 @@ defmodule Iri.Library.Personalization do
       where:
         state.user_id == ^user_id and state.game_id in ^game_ids and is_nil(state.state) and
           is_nil(state.rating) and fragment("trim(coalesce(?, '')) = ''", state.notes) and
-          state.playtime_offset_minutes in [0, nil]
+          state.playtime_offset_minutes in [0, nil] and state.external_minutes in [0, nil]
     )
     |> Repo.delete_all()
   end
@@ -217,9 +217,12 @@ defmodule Iri.Library.Personalization do
 
   defp maybe_prune_empty(result), do: result
 
+  # Imported (external) minutes are not user personalization: a row holding
+  # them is never empty, so UI edits can never prune the bridge's data away.
   defp empty?(preferences) do
     is_nil(preferences.state) and is_nil(preferences.rating) and
-      blank?(preferences.notes) and preferences.playtime_offset_minutes in [nil, 0]
+      blank?(preferences.notes) and preferences.playtime_offset_minutes in [nil, 0] and
+      preferences.external_minutes in [nil, 0]
   end
 
   defp blank?(nil), do: true

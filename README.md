@@ -167,6 +167,20 @@ development. Run `mix precommit` before submitting a change.
 | `AI_MATCHING_API_STYLE` | Compatible AI endpoint | Selects `chat_completions` (default) or `responses`; Applicable only for `openai_compatible`. |
 | `AI_MATCHING_OUTPUT_FORMAT` | Compatible AI endpoint | Structured-output dialect: `json_schema` (default), `json_object`, `llama_json_schema`, or `vllm_structured`. Applicable only for `openai_compatible`. |
 | `AI_MATCHING_MODE` | No | `auto` (default) immediately applies validated matches and clear non-game rejections; `review` puts every recommendation in the administrator queue without applying it. |
+| `BRIDGE_INGEST_TOKEN` | No | Enables the playtime bridge ingest endpoint (`PUT /api/v1/bridge/playtime`). Without it the endpoint rejects every request, so playtime imports stay off until a token is set. |
+
+### Playtime from external trackers
+
+Besides the hours the stores report and the hours you type in by hand, IRI
+keeps `external_minutes` per user and game: playtime imported from external
+trackers. A playtime bridge service writes it through
+`PUT /api/v1/bridge/playtime`, authenticated with a `Bearer` token matching
+`BRIDGE_INGEST_TOKEN`, carrying absolute per-game minutes keyed by game slug
+(`{"games": [{"slug": "...", "external_minutes": 123}]}`). Writes are
+idempotent — every request restates the total — and imported minutes join
+the store hours and the manual offset in the one clamped playtime total the
+whole app shows. They never touch the manually typed hours, and IRI's UI
+never writes them.
 
 ## Provider setup
 
